@@ -1,2 +1,54 @@
 # NutriTrack
-This is a Food and Gym tracker which allows to track the food you eat daily along with protein,fiber,carbo intake and allows to check if daily intake is met or not. It also allows us to track the weight and weight goal is met. It allow us to track the gym workouts done per week
+
+This is a Food and Gym tracker which allows to track the food you eat daily along with protein, fiber, carbo intake and allows to check if daily intake is met or not. It also allows us to track the weight and weight goal is met. It allows us to track the gym workouts done per week.
+
+A dark, sleek daily nutrition tracker for logging food, hitting macros, and staying on top of gym and weight-loss goals.
+
+## Features
+
+- **Daily food log** — add, remove, and review everything you ate for any day with the date navigator.
+- **Macro tracking** — calories, protein, carbs, and fiber totals with progress rings, bars, and a calorie-balance banner.
+- **Built-in food database** — 68 common foods with per-serving macros, searchable and filterable by category (includes Indian staples like dal, roti, idli, dosa, paneer, and curd).
+- **Custom foods** — create your own foods with calories, protein, carbs, and fiber; they are saved and appear in the picker, search, and a **Custom** category. Custom foods can be deleted without affecting meals you already logged.
+- **Goals & body** — set calorie, protein, carb, fiber, weight, and weekly workout targets.
+- **Gym / workout tracking** — mark each day's workout done, add a workout note, and track sessions completed this week.
+- **Weight progress** — log weight per day, see change since your first entry, distance to target, and recent history.
+- **Weekly calories chart** — 7-day calorie chart with your goal line.
+- **Local-first** — all data is stored in your browser's `localStorage` (key `nutritrack_v1`); no account or backend required.
+
+## Tech stack
+
+- [React](https://react.dev/) + [Vite](https://vite.dev/)
+- Plain CSS (custom dark theme, responsive layout)
+- [Vitest](https://vitest.dev/) + [Testing Library](https://testing-library.com/) for tests
+- [Oxlint](https://oxc.rs/) for linting
+
+## Getting started
+
+```bash
+npm install
+npm run dev       # start dev server at http://localhost:5173
+```
+
+Other scripts:
+
+```bash
+npm run build     # production build to dist/
+npm run preview   # preview the production build
+npm run lint      # run oxlint
+npx vitest run    # run tests
+```
+
+## Project structure
+
+```
+src/
+  App.jsx             Main UI and state (dashboard, food picker, custom foods, goals, workouts, weight)
+  App.css             Component styles
+  index.css           Theme tokens and base styles
+  data/foods.js       Built-in food database
+  lib/nutrition.js    Macro totals, percentages, formatting, week helpers
+  lib/storage.js      localStorage load/save, sanitization, date helpers
+  App.test.jsx        Component/UI tests
+  lib/*.test.js       Unit tests
+```
