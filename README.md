@@ -4,6 +4,8 @@ This is a Food and Gym tracker which allows to track the food you eat daily alon
 
 A dark, sleek daily nutrition tracker for logging food, hitting macros, and staying on top of gym and weight-loss goals.
 
+**Live app:** https://snehithvankadari.github.io/NutriTrack/
+
 ## Features
 
 - **Daily food log** — add, remove, and review everything you ate for any day with the date navigator.
