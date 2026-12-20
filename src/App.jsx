@@ -726,6 +726,28 @@ function CustomFoodForm({ onSave, onCancel }) {
   );
 }
 
+// Token-based food search with ranking so the closest match is selected first.
+// Matches the food name, category, and optional keywords/aliases (e.g. "dahi" for curd).
+function foodSearchScore(food, tokens) {
+  const name = food.name.toLowerCase();
+  const category = food.category.toLowerCase();
+  const keywords = Array.isArray(food.keywords) ? food.keywords : [];
+  let score = 0;
+  for (const token of tokens) {
+    if (name === token) score += 100;
+    else if (name.startsWith(token)) score += 60;
+    else if (name.includes(` ${token}`) || name.includes(`(${token}`)) score += 45;
+    else if (name.includes(token)) score += 30;
+    else if (keywords.some((k) => k === token)) score += 24;
+    else if (keywords.some((k) => k.startsWith(token))) score += 20;
+    else if (keywords.some((k) => k.includes(token))) score += 12;
+    else if (category.includes(token)) score += 6;
+    else return -1;
+  }
+  if (food.custom) score += 4;
+  return score;
+}
+
 function FoodPicker({ onAdd, customFoods, onCreateCustomFood, onDeleteCustomFood }) {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("All");
@@ -744,12 +766,14 @@ function FoodPicker({ onAdd, customFoods, onCreateCustomFood, onDeleteCustomFood
   );
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return allFoods.filter((f) => {
-      const matchCat = category === "All" || f.category === category;
-      const matchQ = !q || f.name.toLowerCase().includes(q) || f.category.toLowerCase().includes(q);
-      return matchCat && matchQ;
-    });
+    const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const inCategory = allFoods.filter((f) => category === "All" || f.category === category);
+    if (tokens.length === 0) return inCategory;
+    return inCategory
+      .map((food, index) => ({ food, index, score: foodSearchScore(food, tokens) }))
+      .filter((item) => item.score >= 0)
+      .sort((a, b) => b.score - a.score || a.index - b.index)
+      .map((item) => item.food);
   }, [allFoods, query, category]);
 
   const effectiveSelectedId = useMemo(() => {
@@ -902,7 +926,7 @@ function FoodPicker({ onAdd, customFoods, onCreateCustomFood, onDeleteCustomFood
           <input
             type="text"
             className="input"
-            placeholder="Search e.g. chicken, oats, dal..."
+            placeholder="Search e.g. chicken, oats, dal, dahi, kela, paneer..."
             value={query}
             onChange={(e) => { setQuery(e.target.value); setLogMode("servings"); setGramsTouched(false); clearQuantityError(); }}
             autoComplete="off"

@@ -108,7 +108,52 @@ describe('NutriTrack App', () => {
     await user.type(search, 'banana');
 
     const select = screen.getByLabelText(/food \(/i);
-    expect(within(select).getByRole('option', { name: /banana/i })).toBeInTheDocument();
+    const bananaOptions = within(select).getAllByRole('option', { name: /banana/i });
+    expect(bananaOptions.length).toBeGreaterThan(0);
+    expect(bananaOptions[0]).toHaveTextContent(/^Banana \(1 medium/i);
+    expect(within(select).queryByRole('option', { name: /chicken breast/i })).not.toBeInTheDocument();
+  });
+
+  it('ranks the closest match first and supports multi-word and alias searches', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    const search = screen.getByLabelText(/search foods/i);
+    const select = screen.getByLabelText(/food \(/i);
+
+    await user.type(search, 'banana');
+    expect(select).toHaveValue('banana');
+    expect(within(select).getByRole('option', { name: /banana \(small\)/i })).toBeInTheDocument();
+    expect(within(select).getByRole('option', { name: /banana chips/i })).toBeInTheDocument();
+
+    await user.clear(search);
+    await user.type(search, 'chicken breast');
+    expect(select).toHaveValue('chicken-breast');
+
+    await user.clear(search);
+    await user.type(search, 'dahi');
+    expect(within(select).getByRole('option', { name: /curd \/ dahi/i })).toBeInTheDocument();
+    expect(within(select).getAllByRole('option', { name: /yogurt/i }).length).toBeGreaterThan(0);
+
+    await user.clear(search);
+    await user.type(search, 'paneer');
+    expect(within(select).getByRole('option', { name: /paneer butter masala/i })).toBeInTheDocument();
+    expect(within(select).getByRole('option', { name: /palak paneer/i })).toBeInTheDocument();
+
+    await user.clear(search);
+    await user.type(search, 'south indian');
+    expect(select).toHaveValue('south-indian-thali');
+  });
+
+  it('filters the expanded database by category', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.selectOptions(screen.getByLabelText(/category/i), 'Beverages');
+    const select = screen.getByLabelText(/food \(/i);
+    const options = within(select).getAllByRole('option');
+    expect(options.length).toBeGreaterThan(20);
+    expect(within(select).getByRole('option', { name: /masala chai/i })).toBeInTheDocument();
     expect(within(select).queryByRole('option', { name: /chicken breast/i })).not.toBeInTheDocument();
   });
 

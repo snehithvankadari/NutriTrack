@@ -13,7 +13,7 @@ A dark, sleek daily nutrition tracker for logging food, hitting macros, and stay
 - **Health snapshot** - see your BMI, category, healthy weight range, age, height, and current weight; edit your profile anytime from the dashboard or the goals editor.
 - **Daily food log** - add, remove, and review everything you ate for any day with the date navigator.
 - **Macro tracking** - calories, protein, carbs, and fiber totals with progress rings, bars, and a calorie-balance banner.
-- **Built-in food database** - 68 common foods with per-serving macros, searchable and filterable by category (includes Indian staples like dal, roti, idli, dosa, paneer, and curd). Log any food by **servings or grams** — entering grams scales calories, protein, carbs, and fiber to the exact weight.
+- **Built-in food database** - 460 common foods across proteins, grains, fruit, vegetables, dairy, fats, legumes, snacks, beverages, and meals (including Indian staples like dal, roti, idli, dosa, paneer, curd, biryani, chaat, and sweets), each with per-serving macros. Search by name, category, or common alternate names (for example `dahi`, `kela`, `chawal`, `paneer`, `south indian`); results are ranked so the closest match is selected first, and can be filtered by category. Log any food by **servings or grams** — entering grams scales calories, protein, carbs, and fiber to the exact weight.
 - **Custom foods** - create your own foods with calories, protein, carbs, and fiber, plus an optional serving weight in grams so you can log them by grams too; they are saved and appear in the picker, search, and a **Custom** category. Custom foods can be deleted without affecting meals you already logged.
 - **Goals & body editor** - a dedicated editing view (separate from the dashboard summaries) to update calorie, protein, carb, fiber, weight, and weekly workout targets, log today's weight, mark today's workout, and edit your health profile.
 - **Gym / workout tracking** - mark each day's workout done, add a workout note, and track sessions completed this week.
@@ -67,7 +67,9 @@ src/
   App.jsx             Main UI and state (dashboard, goals editor, food picker, custom foods, profiles, workouts, weight)
   App.css             Component styles
   index.css           Theme tokens and base styles
-  data/foods.js       Built-in food database
+  data/foods.js       Built-in food database (merges core + extended lists)
+  data/extraFoods.js  Extended food list with search keywords/aliases
+  data/foods.test.js  Food database data-integrity tests
   lib/nutrition.js    Macro totals, percentages, formatting, week helpers
   lib/storage.js      localStorage load/save, sanitization, date helpers
   App.test.jsx        Component/UI tests

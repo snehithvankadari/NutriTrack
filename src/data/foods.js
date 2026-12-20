@@ -1,6 +1,8 @@
 // Common foods database. Macros are per serving.
 // serving: human label, grams: serving size in grams (approx), calories, protein(g), carbs(g), fiber(g)
-export const FOOD_DB = [
+import { EXTRA_FOODS } from "./extraFoods.js";
+
+const CORE_FOODS = [
   // Proteins
   { id: "chicken-breast", name: "Chicken Breast (cooked)", category: "Protein", serving: "100 g", grams: 100, calories: 165, protein: 31, carbs: 0, fiber: 0 },
   { id: "chicken-thigh", name: "Chicken Thigh (cooked)", category: "Protein", serving: "100 g", grams: 100, calories: 209, protein: 26, carbs: 0, fiber: 0 },
@@ -83,5 +85,66 @@ export const FOOD_DB = [
   { id: "dark-chocolate", name: "Dark Chocolate (70%)", category: "Snacks", serving: "30 g", grams: 30, calories: 170, protein: 2.2, carbs: 13, fiber: 3 },
   { id: "granola", name: "Granola", category: "Snacks", serving: "1/2 cup (50 g)", grams: 50, calories: 220, protein: 5, carbs: 35, fiber: 4 },
 ];
+
+// Merge core + extended foods, skipping any duplicate ids or names.
+// Core foods get common alternate names too so searches like "kela" or "dahi" find them first.
+const CORE_KEYWORDS = {
+  "chicken-breast": "murgh",
+  "chicken-thigh": "murgh",
+  "egg-whole": "anda",
+  "egg-white": "anda",
+  "greek-yogurt": "dahi yogurt",
+  "whey-protein": "shake",
+  "white-rice": "chawal",
+  "brown-rice": "chawal",
+  "white-bread": "toast",
+  "whole-wheat-bread": "toast",
+  "sweet-potato": "shakarkandi",
+  potato: "aloo",
+  roti: "chapati phulka",
+  idli: "idly",
+  "dosa-plain": "dose",
+  "dal-cooked": "daal",
+  banana: "kela",
+  apple: "seb",
+  orange: "santra",
+  mango: "aam",
+  grapes: "angoor",
+  "bell-pepper": "capsicum shimla mirch",
+  onion: "pyaz",
+  tomato: "tamatar",
+  carrots: "gajar",
+  cucumber: "kheera",
+  spinach: "palak",
+  mushrooms: "khumb",
+  "milk-whole": "doodh",
+  "milk-skim": "doodh",
+  curd: "dahi yogurt",
+  butter: "makhan",
+  almonds: "badam",
+  walnuts: "akhrot",
+  "peanut-butter": "spread",
+  "olive-oil": "oil",
+  paneer: "cottage cheese",
+  hummus: "dip",
+};
+
+const coreWithKeywords = CORE_FOODS.map((food) =>
+  food.keywords
+    ? food
+    : { ...food, keywords: (CORE_KEYWORDS[food.id] || "").split(/\s+/).filter(Boolean) }
+);
+
+const seenIds = new Set(coreWithKeywords.map((f) => f.id));
+const seenNames = new Set(coreWithKeywords.map((f) => f.name.toLowerCase()));
+const uniqueExtras = EXTRA_FOODS.filter((f) => {
+  const name = f.name.toLowerCase();
+  if (seenIds.has(f.id) || seenNames.has(name)) return false;
+  seenIds.add(f.id);
+  seenNames.add(name);
+  return true;
+});
+
+export const FOOD_DB = [...coreWithKeywords, ...uniqueExtras];
 
 export const CATEGORIES = ["All", ...Array.from(new Set(FOOD_DB.map((f) => f.category)))];
