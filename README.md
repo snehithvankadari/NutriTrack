@@ -25,6 +25,16 @@ A dark, sleek daily nutrition tracker for logging food, hitting macros, and stay
 - [Vitest](https://vitest.dev/) + [Testing Library](https://testing-library.com/) for tests
 - [Oxlint](https://oxc.rs/) for linting
 
+## Install it as an app
+
+NutriTrack is a PWA — install it from the live site and it opens like a normal app with its own icon:
+
+- **Android / Chrome:** open the site, then use the browser menu → **Install app** (or **Add to Home screen**).
+- **iPhone / Safari:** open the site, tap the **Share** button → **Add to Home Screen**.
+- **Desktop / Chrome or Edge:** click the **install** icon in the address bar.
+
+Once installed, the app shell is cached and can open even without a connection. Data still lives in that device's browser storage (accounts/cloud sync are not included yet).
+
 ## Getting started
 
 ```bash
