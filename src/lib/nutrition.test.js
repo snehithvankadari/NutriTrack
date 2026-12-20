@@ -1,5 +1,17 @@
 import { describe, it, expect } from 'vitest';
-import { calcTotals, percent, clampPct, formatNum, round1, weekDates, dayLabel } from './nutrition.js';
+import {
+  calcTotals,
+  percent,
+  clampPct,
+  formatNum,
+  round1,
+  weekDates,
+  dayLabel,
+  calcBmi,
+  bmiCategory,
+  healthyWeightRange,
+  suggestedTargetWeight,
+} from './nutrition.js';
 
 describe('calcTotals', () => {
   it('returns zeros for empty list', () => {
@@ -69,5 +81,29 @@ describe('weekDates / dayLabel', () => {
     const label = dayLabel('2026-05-10'); // a Sunday
     expect(typeof label).toBe('string');
     expect(label.length).toBeGreaterThan(0);
+  });
+});
+
+describe('BMI and healthy weight helpers', () => {
+  it('calculates BMI from kg and cm and rejects invalid values', () => {
+    expect(calcBmi(70, 175)).toBe(22.9);
+    expect(calcBmi(0, 175)).toBeNull();
+    expect(calcBmi(70, '')).toBeNull();
+  });
+
+  it('categorizes BMI using adult ranges', () => {
+    expect(bmiCategory(17)).toMatchObject({ label: 'Underweight', key: 'under' });
+    expect(bmiCategory(22.9)).toMatchObject({ label: 'Healthy', key: 'healthy' });
+    expect(bmiCategory(27)).toMatchObject({ label: 'Overweight', key: 'over' });
+    expect(bmiCategory(31)).toMatchObject({ label: 'Obesity', key: 'obese' });
+    expect(bmiCategory(null)).toMatchObject({ key: 'unknown' });
+  });
+
+  it('returns a healthy weight range and a nearby target', () => {
+    expect(healthyWeightRange(175)).toEqual({ min: 56.7, max: 76.3 });
+    expect(healthyWeightRange(0)).toBeNull();
+    expect(suggestedTargetWeight(90, 175)).toBe(76.3);
+    expect(suggestedTargetWeight(50, 175)).toBe(56.7);
+    expect(suggestedTargetWeight(70, 175)).toBe(70);
   });
 });

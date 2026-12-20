@@ -50,6 +50,31 @@ describe('sanitizeState', () => {
     expect(s.goals.protein).toBe(1000);
   });
 
+  it('sanitizes the health profile and only marks it complete when valid', () => {
+    const valid = sanitizeState({
+      profile: { name: '  Asha  ', age: 27, heightCm: 165.4, setupComplete: true },
+    });
+    expect(valid.profile).toEqual({
+      name: 'Asha',
+      age: 27,
+      heightCm: 165.4,
+      setupComplete: true,
+    });
+
+    expect(sanitizeState(null).profile).toEqual({
+      name: '',
+      age: 0,
+      heightCm: 0,
+      setupComplete: false,
+    });
+    expect(
+      sanitizeState({ profile: { name: '', age: 27, heightCm: 165, setupComplete: true } }).profile.setupComplete,
+    ).toBe(false);
+    expect(
+      sanitizeState({ profile: { name: 'Asha', age: 0, heightCm: 165, setupComplete: true } }).profile.setupComplete,
+    ).toBe(false);
+  });
+
   it('defaults customFoods to an empty array and sanitizes saved custom foods', () => {
     expect(sanitizeState(null).customFoods).toEqual([]);
     expect(sanitizeState({}).customFoods).toEqual([]);

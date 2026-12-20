@@ -37,6 +37,43 @@ export function formatNum(n) {
   return Number.isInteger(r) ? String(r) : r.toFixed(1);
 }
 
+export function calcBmi(weightKg, heightCm) {
+  const weight = Number(weightKg);
+  const height = Number(heightCm);
+  if (!Number.isFinite(weight) || !Number.isFinite(height) || weight <= 0 || height <= 0) {
+    return null;
+  }
+  const metres = height / 100;
+  return Math.round((weight / (metres * metres)) * 10) / 10;
+}
+
+export function bmiCategory(bmi) {
+  if (!Number.isFinite(bmi) || bmi <= 0) return { label: "—", key: "unknown" };
+  if (bmi < 18.5) return { label: "Underweight", key: "under" };
+  if (bmi < 25) return { label: "Healthy", key: "healthy" };
+  if (bmi < 30) return { label: "Overweight", key: "over" };
+  return { label: "Obesity", key: "obese" };
+}
+
+export function healthyWeightRange(heightCm) {
+  const height = Number(heightCm);
+  if (!Number.isFinite(height) || height <= 0) return null;
+  const metres = height / 100;
+  return {
+    min: round1(18.5 * metres * metres),
+    max: round1(24.9 * metres * metres),
+  };
+}
+
+export function suggestedTargetWeight(weightKg, heightCm) {
+  const weight = Number(weightKg);
+  const range = healthyWeightRange(heightCm);
+  if (!Number.isFinite(weight) || weight <= 0 || !range) return 0;
+  if (weight < range.min) return range.min;
+  if (weight > range.max) return range.max;
+  return round1(weight);
+}
+
 export function weekDates(anchorDateStr) {
   // Returns 7 dates ending with anchorDateStr (oldest -> newest)
   const [y, m, d] = anchorDateStr.split("-").map(Number);

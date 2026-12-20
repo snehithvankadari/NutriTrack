@@ -8,15 +8,17 @@ A dark, sleek daily nutrition tracker for logging food, hitting macros, and stay
 
 ## Features
 
+- **First-run health profile** — enter your name, age, height, and current weight once to personalise your dashboard, with a live BMI and healthy-weight-range preview.
+- **Health snapshot** — see your BMI, category, healthy weight range, age, height, and current weight; edit your profile anytime from the dashboard or Goals & body tab.
 - **Daily food log** — add, remove, and review everything you ate for any day with the date navigator.
 - **Macro tracking** — calories, protein, carbs, and fiber totals with progress rings, bars, and a calorie-balance banner.
 - **Built-in food database** — 68 common foods with per-serving macros, searchable and filterable by category (includes Indian staples like dal, roti, idli, dosa, paneer, and curd).
 - **Custom foods** — create your own foods with calories, protein, carbs, and fiber; they are saved and appear in the picker, search, and a **Custom** category. Custom foods can be deleted without affecting meals you already logged.
 - **Goals & body** — set calorie, protein, carb, fiber, weight, and weekly workout targets.
 - **Gym / workout tracking** — mark each day's workout done, add a workout note, and track sessions completed this week.
-- **Weight progress** — log weight per day, see change since your first entry, distance to target, and recent history.
+- **Weight progress** — a dedicated weight logger with decimal input, −/+ 0.1 kg buttons, clear validation, a prominent **Save weight** button, saved status, daily history, change since first entry, and distance to target.
 - **Weekly calories chart** — 7-day calorie chart with your goal line.
-- **Local-first** — all data is stored in your browser's `localStorage` (key `nutritrack_v1`); no account or backend required.
+- **Local-first auto-save** — profile, logs, custom foods, goals, workouts, and weights are saved automatically in your browser's `localStorage` (key `nutritrack_v1`) on every change; no account or backend required.
 
 ## Tech stack
 
@@ -34,6 +36,12 @@ NutriTrack is a PWA — install it from the live site and it opens like a normal
 - **Desktop / Chrome or Edge:** click the **install** icon in the address bar.
 
 Once installed, the app shell is cached and can open even without a connection. Data still lives in that device's browser storage (accounts/cloud sync are not included yet).
+
+## How your data is saved
+
+- Every change (profile, food log, custom foods, goals, weight entries, workouts) is auto-saved to `localStorage` in the browser you are using.
+- Reloading the page or reopening the installed app keeps your data on that device/browser.
+- Data is private to that browser profile. It is not sent to a server and does not automatically appear on another device; clearing browser/site data removes it.
 
 ## Getting started
 

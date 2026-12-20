@@ -14,8 +14,13 @@ import {
   percent,
   clampPct,
   formatNum,
+  round1,
   weekDates,
   dayLabel,
+  calcBmi,
+  bmiCategory,
+  healthyWeightRange,
+  suggestedTargetWeight,
 } from "./lib/nutrition.js";
 
 function addDays(dateStr, delta) {
@@ -26,6 +31,88 @@ function addDays(dateStr, delta) {
   const mm = String(dt.getMonth() + 1).padStart(2, "0");
   const dd = String(dt.getDate()).padStart(2, "0");
   return `${yy}-${mm}-${dd}`;
+}
+
+function formatWeightInput(value) {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? String(round1(n)) : "";
+}
+
+function validateProfileBasics({ name, age, heightCm }) {
+  const trimmedName = String(name ?? "").trim();
+  const ageNum = Number(age);
+  const heightNum = Number(heightCm);
+
+  if (!trimmedName) return { error: "Enter your name." };
+  if (!Number.isFinite(ageNum) || ageNum < 2 || ageNum > 120) {
+    return { error: "Enter an age between 2 and 120 years." };
+  }
+  if (!Number.isFinite(heightNum) || heightNum < 50 || heightNum > 250) {
+    return { error: "Enter a height between 50 and 250 cm." };
+  }
+
+  return {
+    data: {
+      name: trimmedName.slice(0, 50),
+      age: round1(ageNum),
+      heightCm: round1(heightNum),
+    },
+  };
+}
+
+function ProfileFields({ values, onChange, idPrefix, autoFocusName = false }) {
+  const update = (key) => (e) => onChange({ ...values, [key]: e.target.value });
+
+  return (
+    <div className="profile-fields">
+      <label className="field" htmlFor={`${idPrefix}-name`}>
+        <span className="field-label">Your name</span>
+        <input
+          id={`${idPrefix}-name`}
+          className="input"
+          type="text"
+          value={values.name}
+          onChange={update("name")}
+          placeholder="e.g. Asha"
+          autoComplete="name"
+          maxLength={50}
+          autoFocus={autoFocusName}
+        />
+      </label>
+      <div className="profile-fields-row">
+        <label className="field" htmlFor={`${idPrefix}-age`}>
+          <span className="field-label">Age (years)</span>
+          <input
+            id={`${idPrefix}-age`}
+            className="input"
+            type="number"
+            inputMode="numeric"
+            min="2"
+            max="120"
+            step="1"
+            value={values.age}
+            onChange={update("age")}
+            placeholder="e.g. 27"
+          />
+        </label>
+        <label className="field" htmlFor={`${idPrefix}-height`}>
+          <span className="field-label">Height (cm)</span>
+          <input
+            id={`${idPrefix}-height`}
+            className="input"
+            type="number"
+            inputMode="decimal"
+            min="50"
+            max="250"
+            step="0.1"
+            value={values.heightCm}
+            onChange={update("heightCm")}
+            placeholder="e.g. 170"
+          />
+        </label>
+      </div>
+    </div>
+  );
 }
 
 function NumberField({ label, value, onChange, ...inputProps }) {
@@ -147,6 +234,294 @@ function MealRow({ entry, onDelete }) {
         </svg>
       </button>
     </li>
+  );
+}
+
+const BrandMark = () => (
+  <div className="brand-mark" aria-hidden="true">
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none">
+      <path d="M12 3c-4.5 0-8 3.2-8 7.5 0 2.7 1.4 4.8 3.5 6.1V20c0 .6.4 1 1 1h7c.6 0 1-.4 1-1v-3.4c2.1-1.3 3.5-3.4 3.5-6.1C20 6.2 16.5 3 12 3Z" fill="currentColor" fillOpacity=".18" stroke="currentColor" strokeWidth="1.4"/>
+      <path d="M9 10.5c.8-1.2 1.8-1.8 3-1.8s2.2.6 3 1.8" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/>
+      <path d="M9 20v-2h6v2" stroke="currentColor" strokeWidth="1.4"/>
+    </svg>
+  </div>
+);
+
+function OnboardingScreen({ onComplete }) {
+  const [fields, setFields] = useState({ name: "", age: "", heightCm: "" });
+  const [weight, setWeight] = useState("");
+  const [error, setError] = useState("");
+
+  const bmi = calcBmi(weight, fields.heightCm);
+  const category = bmiCategory(bmi);
+  const range = healthyWeightRange(fields.heightCm);
+  const hasPreview = bmi !== null && range !== null;
+  const ageNum = Number(fields.age);
+  const isMinor = Number.isFinite(ageNum) && ageNum > 0 && ageNum < 18;
+
+  function handleFieldsChange(next) {
+    setFields(next);
+    if (error) setError("");
+  }
+
+  function handleWeightChange(e) {
+    setWeight(e.target.value);
+    if (error) setError("");
+  }
+
+  function handleSubmit(e) {
+    e.preventDefault();
+    const basics = validateProfileBasics(fields);
+    if (basics.error) {
+      setError(basics.error);
+      return;
+    }
+    const weightNum = Number(weight);
+    if (!Number.isFinite(weightNum) || weightNum <= 0 || weightNum > 500) {
+      setError("Enter your weight in kg (more than 0 and up to 500).");
+      return;
+    }
+    onComplete({ ...basics.data, weight: round1(weightNum) });
+  }
+
+  return (
+    <div className="app onboarding">
+      <header className="onboarding-top">
+        <div className="brand">
+          <BrandMark />
+          <div className="brand-name-wrap">
+            <span className="brand-name">NutriTrack</span>
+            <span className="brand-tag">daily nutrition</span>
+          </div>
+        </div>
+        <span className="onboarding-step">First-time setup</span>
+      </header>
+
+      <main className="onboarding-main">
+        <section className="onboarding-copy">
+          <span className="onboarding-eyebrow">Welcome to NutriTrack</span>
+          <h1 className="onboarding-title">A healthier day starts with knowing your numbers.</h1>
+          <p className="onboarding-sub">
+            Set up your profile once. NutriTrack uses your age, height, and weight to show your BMI,
+            healthy weight range, and progress as you log food and workouts.
+          </p>
+          <ul className="onboarding-feature-list">
+            <li>
+              <span className="onboarding-feature-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7">
+                  <path d="M4 13h4l2-6 4 11 2-5h4" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </span>
+              <div>
+                <strong>Your health snapshot</strong>
+                <span>See BMI, category, and the healthy weight range for your height.</span>
+              </div>
+            </li>
+            <li>
+              <span className="onboarding-feature-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7">
+                  <path d="M7 4v7a5 5 0 0 0 10 0V4M12 16v4M8 20h8" strokeLinecap="round" />
+                </svg>
+              </span>
+              <div>
+                <strong>Food &amp; macro tracking</strong>
+                <span>Log meals, protein, carbs, fiber, and calories against daily goals.</span>
+              </div>
+            </li>
+            <li>
+              <span className="onboarding-feature-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7">
+                  <path d="M5 20V10m7 10V4m7 16v-7" strokeLinecap="round" />
+                </svg>
+              </span>
+              <div>
+                <strong>Weight &amp; workout progress</strong>
+                <span>Save daily weights and keep your gym sessions on track.</span>
+              </div>
+            </li>
+          </ul>
+        </section>
+
+        <form className="onboarding-card" onSubmit={handleSubmit} aria-label="Set up your profile">
+          <div className="onboarding-card-head">
+            <p className="panel-kicker">Your profile</p>
+            <h2 className="onboarding-card-title">Tell us about you</h2>
+            <p className="onboarding-card-sub">Takes about 20 seconds. You can edit it later from your dashboard.</p>
+          </div>
+
+          <ProfileFields values={fields} onChange={handleFieldsChange} idPrefix="onboarding" autoFocusName />
+
+          <label className="field" htmlFor="onboarding-weight">
+            <span className="field-label">Current weight (kg)</span>
+            <div className="weight-input-shell onboarding-weight-input">
+              <input
+                id="onboarding-weight"
+                className="input"
+                type="number"
+                inputMode="decimal"
+                min="0"
+                max="500"
+                step="0.1"
+                value={weight}
+                onChange={handleWeightChange}
+                placeholder="e.g. 72.5"
+              />
+              <span className="weight-unit" aria-hidden="true">kg</span>
+            </div>
+          </label>
+
+          <div className={`onboarding-preview ${hasPreview ? "" : "empty"}`} aria-live="polite">
+            {hasPreview ? (
+              <>
+                <div className="onboarding-preview-item">
+                  <span>Your BMI</span>
+                  <strong>{bmi.toFixed(1)}</strong>
+                </div>
+                <div className="onboarding-preview-item">
+                  <span>Category</span>
+                  <strong className={`bmi-text ${category.key}`}>{category.label}</strong>
+                </div>
+                <div className="onboarding-preview-item">
+                  <span>Healthy weight</span>
+                  <strong>{formatNum(range.min)}–{formatNum(range.max)} kg</strong>
+                </div>
+              </>
+            ) : (
+              <p>Enter your height and weight to preview your BMI and healthy weight range.</p>
+            )}
+          </div>
+          {isMinor && hasPreview && (
+            <p className="onboarding-note">BMI categories here use adult guidelines.</p>
+          )}
+
+          {error && <p className="form-error" role="alert">{error}</p>}
+
+          <button type="submit" className="btn-primary onboarding-submit">
+            Start tracking
+          </button>
+          <p className="onboarding-privacy">
+            Your profile and logs are saved automatically in this browser on this device.
+          </p>
+        </form>
+      </main>
+    </div>
+  );
+}
+
+function HealthSnapshot({ profile, goals, onSaveProfile }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState({
+    name: profile.name,
+    age: String(profile.age),
+    heightCm: String(profile.heightCm),
+  });
+  const [error, setError] = useState("");
+
+  const bmi = calcBmi(goals.currentWeight, profile.heightCm);
+  const category = bmiCategory(bmi);
+  const range = healthyWeightRange(profile.heightCm);
+  const markerPct = bmi === null ? 0 : clampPct(((bmi - 15) / 20) * 100);
+
+  function startEditing() {
+    setDraft({
+      name: profile.name,
+      age: String(profile.age),
+      heightCm: String(profile.heightCm),
+    });
+    setError("");
+    setEditing(true);
+  }
+
+  function handleDraftChange(next) {
+    setDraft(next);
+    if (error) setError("");
+  }
+
+  function handleSubmit(e) {
+    e.preventDefault();
+    const parsed = validateProfileBasics(draft);
+    if (parsed.error) {
+      setError(parsed.error);
+      return;
+    }
+    onSaveProfile(parsed.data);
+    setEditing(false);
+  }
+
+  return (
+    <div className="panel health-panel">
+      <div className="panel-header">
+        <div>
+          <p className="panel-kicker">Health snapshot</p>
+          <h2 className="panel-title">Hi, {profile.name}</h2>
+        </div>
+        {!editing && (
+          <button type="button" className="btn-ghost" onClick={startEditing}>
+            Edit profile
+          </button>
+        )}
+      </div>
+
+      {editing ? (
+        <form className="profile-edit-form" onSubmit={handleSubmit} aria-label="Edit profile">
+          <ProfileFields values={draft} onChange={handleDraftChange} idPrefix="edit-profile" autoFocusName />
+          <p className="profile-edit-note">
+            To change your current weight, save a new entry in Weight progress.
+          </p>
+          {error && <p className="form-error" role="alert">{error}</p>}
+          <div className="profile-edit-actions">
+            <button type="submit" className="btn-primary">Save profile</button>
+            <button type="button" className="btn-secondary" onClick={() => setEditing(false)}>
+              Cancel
+            </button>
+          </div>
+        </form>
+      ) : bmi !== null && range ? (
+        <>
+          <div className="health-grid">
+            <div className="health-stat">
+              <span className="health-stat-label">BMI</span>
+              <div className="health-bmi-row">
+                <strong className="health-bmi-value">{bmi.toFixed(1)}</strong>
+                <span className={`bmi-badge ${category.key}`}>{category.label}</span>
+              </div>
+              <span className="health-stat-note">Body mass index</span>
+            </div>
+            <div className="health-stat">
+              <span className="health-stat-label">Healthy weight</span>
+              <strong className="health-range-value">
+                {formatNum(range.min)}–{formatNum(range.max)} kg
+              </strong>
+              <span className="health-stat-note">For your height</span>
+            </div>
+          </div>
+
+          <div className="bmi-scale" role="img" aria-label={`BMI ${bmi.toFixed(1)}, ${category.label}`}>
+            <div className="bmi-scale-zones" aria-hidden="true">
+              <span className="zone under"></span>
+              <span className="zone healthy"></span>
+              <span className="zone over"></span>
+              <span className="zone obese"></span>
+            </div>
+            <span className="bmi-marker" style={{ left: `${markerPct}%` }} aria-hidden="true"></span>
+          </div>
+
+          <div className="health-meta">
+            <span className="health-meta-item">Age <strong>{formatNum(profile.age)}</strong></span>
+            <span className="health-meta-item">Height <strong>{formatNum(profile.heightCm)} cm</strong></span>
+            <span className="health-meta-item">Current <strong>{formatNum(goals.currentWeight)} kg</strong></span>
+          </div>
+
+          {profile.age < 18 && (
+            <p className="health-note">
+              BMI categories use adult guidelines. For under-18 health tracking, check with a clinician.
+            </p>
+          )}
+        </>
+      ) : (
+        <p className="empty-inline">Add your height to see your BMI and healthy weight range.</p>
+      )}
+    </div>
   );
 }
 
@@ -475,10 +850,17 @@ function FoodPicker({ onAdd, customFoods, onCreateCustomFood, onDeleteCustomFood
   );
 }
 
-function GoalsPanel({ goals, onChange, onLogWeight, workoutDone, onToggleWorkout, workoutNote, onNoteChange }) {
+function GoalsPanel({ goals, onChange, workoutDone, onToggleWorkout, workoutNote, onNoteChange }) {
   function handleGoal(key, value) {
     onChange({ ...goals, [key]: value });
   }
+
+  const weightHint =
+    goals.currentWeight > 0 && goals.targetWeight > 0
+      ? goals.currentWeight === goals.targetWeight
+        ? "You're at your target weight."
+        : `${formatNum(Math.abs(goals.currentWeight - goals.targetWeight))} kg ${goals.currentWeight > goals.targetWeight ? "to lose" : "to gain"} to your target.`
+      : "Set a target weight to track progress.";
 
   return (
     <div className="panel">
@@ -489,6 +871,7 @@ function GoalsPanel({ goals, onChange, onLogWeight, workoutDone, onToggleWorkout
         </div>
       </div>
 
+      <p className="goals-section-label">Daily nutrition targets</p>
       <div className="goals-grid">
         <NumberField label="Calories (kcal)" value={goals.calories} min="0" onChange={(v) => handleGoal("calories", v)} />
         <NumberField label="Protein (g)" value={goals.protein} min="0" onChange={(v) => handleGoal("protein", v)} />
@@ -498,24 +881,25 @@ function GoalsPanel({ goals, onChange, onLogWeight, workoutDone, onToggleWorkout
 
       <div className="divider"></div>
 
+      <p className="goals-section-label">Weight goal</p>
       <div className="goals-grid">
-        <NumberField label="Current weight (kg)" value={goals.currentWeight} min="0" step="0.1" onChange={(v) => handleGoal("currentWeight", v)} />
+        <div className="field">
+          <span className="field-label">Current weight</span>
+          <div className="goal-readout">
+            {goals.currentWeight > 0 ? `${formatNum(goals.currentWeight)} kg` : "Not logged"}
+          </div>
+        </div>
         <NumberField label="Target weight (kg)" value={goals.targetWeight} min="0" step="0.1" onChange={(v) => handleGoal("targetWeight", v)} />
       </div>
       <div className="goal-actions">
-        <button type="button" className="btn-secondary" onClick={onLogWeight}>
-          Log today's weight
-        </button>
         <span className="goal-hint">
-          {goals.currentWeight > 0 && goals.targetWeight > 0
-            ? goals.currentWeight === goals.targetWeight
-              ? "You're at your target weight."
-              : `${formatNum(Math.abs(goals.currentWeight - goals.targetWeight))} kg ${goals.currentWeight > goals.targetWeight ? "to lose" : "to gain"}`
-            : "Set your weights to track progress."}
+          {weightHint} Save a new weight in the <strong>Weight progress</strong> panel.
         </span>
       </div>
 
       <div className="divider"></div>
+
+      <p className="goals-section-label">Activity</p>
 
       <div className="workout-block">
         <div className="workout-top">
@@ -602,21 +986,70 @@ function WeeklyChart({ logsByDate, selectedDate, goals }) {
   );
 }
 
-function WeightCard({ goals, weightHistory, onLogWeight }) {
+function WeightCard({ selectedDate, goals, weightHistory, onSaveWeight }) {
+  const savedEntry = weightHistory.find((w) => w.date === selectedDate) || null;
+  const savedWeight = savedEntry ? savedEntry.weight : null;
+  const isToday = selectedDate === todayKey();
   const latest = weightHistory.length > 0 ? weightHistory[weightHistory.length - 1] : null;
   const start = weightHistory.length > 0 ? weightHistory[0] : null;
   const diff = latest && start ? latest.weight - start.weight : 0;
   const toTarget = goals.currentWeight && goals.targetWeight ? goals.currentWeight - goals.targetWeight : null;
 
+  const [draft, setDraft] = useState(() => formatWeightInput(savedWeight ?? goals.currentWeight));
+  const [error, setError] = useState("");
+
+  function handleDraftChange(e) {
+    // Accept a comma as a decimal separator too (common on phone keyboards).
+    const raw = e.target.value.replace(",", ".");
+    if (raw === "" || /^\d{0,3}(\.\d?)?$/.test(raw)) {
+      setDraft(raw);
+      if (error) setError("");
+    }
+  }
+
+  function stepWeight(delta) {
+    const parsed = Number(draft);
+    const base = Number.isFinite(parsed) && parsed > 0 ? parsed : Number(goals.currentWeight) || 0;
+    const next = Math.min(500, Math.max(0, round1(base + delta)));
+    setDraft(next > 0 ? formatWeightInput(next) : "");
+    if (error) setError("");
+  }
+
+  function handleSubmit(e) {
+    e.preventDefault();
+    if (draft.trim() === "") {
+      setError("Enter your weight first.");
+      return;
+    }
+    const weight = Number(draft);
+    if (!Number.isFinite(weight) || weight <= 0) {
+      setError("Enter a valid weight above 0 kg.");
+      return;
+    }
+    if (weight > 500) {
+      setError("Weight must be 500 kg or less.");
+      return;
+    }
+    onSaveWeight(round1(weight));
+    setError("");
+  }
+
+  const logLabel = isToday ? "Today's weight" : `Weight for ${shortDate(selectedDate)}`;
+
   return (
-    <div className="panel">
+    <div className="panel weight-panel">
       <div className="panel-header">
         <div>
           <p className="panel-kicker">Body</p>
           <h2 className="panel-title">Weight progress</h2>
         </div>
-        <button type="button" className="btn-ghost" onClick={onLogWeight}>+ Log weight</button>
+        {savedWeight !== null ? (
+          <span className="status-pill done">Saved</span>
+        ) : (
+          <span className="status-pill">No entry</span>
+        )}
       </div>
+
       <div className="weight-stats">
         <div className="weight-stat">
           <span className="weight-stat-label">Current</span>
@@ -639,6 +1072,58 @@ function WeightCard({ goals, weightHistory, onLogWeight }) {
           </span>
         </div>
       </div>
+
+      <form className="weight-log-form" onSubmit={handleSubmit} aria-label="Save weight">
+        <div className="weight-log-head">
+          <div>
+            <label className="weight-log-label" htmlFor="weight-entry">{logLabel} (kg)</label>
+            <p className="weight-log-sub">Type a weight or use − / + in 0.1 steps.</p>
+          </div>
+          {savedWeight !== null && (
+            <span className="weight-saved-tag">✓ {formatNum(savedWeight)} kg saved</span>
+          )}
+        </div>
+        <div className="weight-entry-row">
+          <button
+            type="button"
+            className="weight-step-btn"
+            onClick={() => stepWeight(-0.1)}
+            aria-label="Decrease weight by 0.1 kg"
+          >
+            −
+          </button>
+          <div className="weight-input-shell">
+            <input
+              id="weight-entry"
+              className="input"
+              type="text"
+              inputMode="decimal"
+              enterKeyHint="done"
+              autoComplete="off"
+              placeholder="0.0"
+              value={draft}
+              onChange={handleDraftChange}
+            />
+            <span className="weight-unit" aria-hidden="true">kg</span>
+          </div>
+          <button
+            type="button"
+            className="weight-step-btn"
+            onClick={() => stepWeight(0.1)}
+            aria-label="Increase weight by 0.1 kg"
+          >
+            +
+          </button>
+        </div>
+        {error && <p className="form-error" role="alert">{error}</p>}
+        <button type="submit" className="btn-primary weight-save-btn">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+            <path d="M5 12.5l4.2 4.2L19 7" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          Save weight
+        </button>
+      </form>
+
       {weightHistory.length > 0 ? (
         <div className="weight-history">
           <p className="weight-history-label">Recent entries</p>
@@ -652,7 +1137,7 @@ function WeightCard({ goals, weightHistory, onLogWeight }) {
           </ul>
         </div>
       ) : (
-        <p className="empty-inline">No weight entries yet. Log your weight to track progress over time.</p>
+        <p className="empty-inline">No weight entries yet. Save your weight to track progress over time.</p>
       )}
     </div>
   );
@@ -677,7 +1162,15 @@ export default function App() {
   const entries = useMemo(() => state.logsByDate[selectedDate] || [], [state.logsByDate, selectedDate]);
   const totals = useMemo(() => calcTotals(entries), [entries]);
   const goals = state.goals;
+  const profileComplete = Boolean(state.profile?.setupComplete);
   const workout = state.workoutLog[selectedDate] || { done: false, note: "" };
+
+  // After finishing setup on a phone, show the dashboard from the top.
+  useEffect(() => {
+    if (profileComplete && document.scrollingElement) {
+      document.scrollingElement.scrollTop = 0;
+    }
+  }, [profileComplete]);
 
   // weekly workout count (Mon-Sun window ending selectedDate's week not necessary; use last 7 days)
   const weeklyWorkoutCount = useMemo(() => {
@@ -741,18 +1234,57 @@ export default function App() {
     setState((prev) => ({ ...prev, goals: nextGoals }));
   }
 
-  function handleLogWeight() {
-    const w = Number(goals.currentWeight);
-    if (!Number.isFinite(w) || w <= 0) {
-      showNotice("Enter a valid current weight first.", "error");
-      return;
-    }
+  function handleCompleteOnboarding({ name, age, heightCm, weight }) {
+    const today = todayKey();
+    setState((prev) => {
+      const isFresh =
+        (prev.weightHistory?.length ?? 0) === 0 &&
+        Object.keys(prev.logsByDate || {}).length === 0 &&
+        (prev.customFoods?.length ?? 0) === 0;
+
+      const filtered = (prev.weightHistory || []).filter((x) => x.date !== today);
+      const nextHistory = [...filtered, { date: today, weight }]
+        .sort((a, b) => a.date.localeCompare(b.date))
+        .slice(-365);
+
+      return {
+        ...prev,
+        profile: { name, age, heightCm, setupComplete: true },
+        goals: {
+          ...prev.goals,
+          currentWeight: weight,
+          targetWeight: isFresh ? suggestedTargetWeight(weight, heightCm) : prev.goals.targetWeight,
+        },
+        weightHistory: nextHistory,
+      };
+    });
+    showNotice(`Welcome, ${name}! Your health profile is ready.`);
+  }
+
+  function handleUpdateProfile(nextProfile) {
+    setState((prev) => ({
+      ...prev,
+      profile: { ...prev.profile, ...nextProfile, setupComplete: true },
+    }));
+    showNotice("Profile updated.");
+  }
+
+  function handleSaveWeight(weight) {
+    const w = round1(Number(weight));
+    if (!Number.isFinite(w) || w <= 0 || w > 500) return;
     setState((prev) => {
       const filtered = prev.weightHistory.filter((x) => x.date !== selectedDate);
-      const next = [...filtered, { date: selectedDate, weight: w }].sort((a, b) => a.date.localeCompare(b.date));
-      return { ...prev, weightHistory: next };
+      const next = [...filtered, { date: selectedDate, weight: w }]
+        .sort((a, b) => a.date.localeCompare(b.date))
+        .slice(-365);
+      const latest = next[next.length - 1];
+      return {
+        ...prev,
+        goals: { ...prev.goals, currentWeight: latest ? latest.weight : w },
+        weightHistory: next,
+      };
     });
-    showNotice("Weight logged for this day.");
+    showNotice(selectedDate === todayKey() ? "Weight saved for today." : `Weight saved for ${shortDate(selectedDate)}.`);
   }
 
   function handleToggleWorkout() {
@@ -775,6 +1307,10 @@ export default function App() {
     });
   }
 
+  if (!profileComplete) {
+    return <OnboardingScreen onComplete={handleCompleteOnboarding} />;
+  }
+
   const isToday = selectedDate === todayKey();
   const calorieBalance = goals.calories - totals.calories;
 
@@ -782,13 +1318,7 @@ export default function App() {
     <div className="app">
       <header className="topbar">
         <div className="brand">
-          <div className="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="none">
-              <path d="M12 3c-4.5 0-8 3.2-8 7.5 0 2.7 1.4 4.8 3.5 6.1V20c0 .6.4 1 1 1h7c.6 0 1-.4 1-1v-3.4c2.1-1.3 3.5-3.4 3.5-6.1C20 6.2 16.5 3 12 3Z" fill="currentColor" fillOpacity=".18" stroke="currentColor" strokeWidth="1.4"/>
-              <path d="M9 10.5c.8-1.2 1.8-1.8 3-1.8s2.2.6 3 1.8" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/>
-              <path d="M9 20v-2h6v2" stroke="currentColor" strokeWidth="1.4"/>
-            </svg>
-          </div>
+          <BrandMark />
           <div className="brand-name-wrap">
             <span className="brand-name">NutriTrack</span>
             <span className="brand-tag">daily nutrition</span>
@@ -932,6 +1462,8 @@ export default function App() {
             </div>
 
             <div className="content-side">
+              <HealthSnapshot profile={state.profile} goals={goals} onSaveProfile={handleUpdateProfile} />
+
               <div className="panel">
                 <div className="panel-header">
                   <div>
@@ -990,15 +1522,21 @@ export default function App() {
               <GoalsPanel
                 goals={goals}
                 onChange={handleGoalsChange}
-                onLogWeight={handleLogWeight}
                 workoutDone={workout.done}
                 onToggleWorkout={handleToggleWorkout}
                 workoutNote={workout.note}
                 onNoteChange={handleWorkoutNote}
               />
+              <WeightCard
+                key={`${selectedDate}-${state.weightHistory.find((w) => w.date === selectedDate)?.weight ?? goals.currentWeight}`}
+                selectedDate={selectedDate}
+                goals={goals}
+                weightHistory={state.weightHistory}
+                onSaveWeight={handleSaveWeight}
+              />
             </div>
             <div className="content-side">
-              <WeightCard goals={goals} weightHistory={state.weightHistory} onLogWeight={handleLogWeight} />
+              <HealthSnapshot profile={state.profile} goals={goals} onSaveProfile={handleUpdateProfile} />
               <div className="panel">
                 <div className="panel-header">
                   <div>
@@ -1009,6 +1547,10 @@ export default function App() {
                 <ul className="info-list">
                   <li className="info-item">
                     <span className="info-bullet" aria-hidden="true"></span>
+                    <span><strong>Health profile:</strong> Your name, age, height, and weight power BMI and healthy weight range tracking. Use <em>Edit profile</em> to update them.</span>
+                  </li>
+                  <li className="info-item">
+                    <span className="info-bullet" aria-hidden="true"></span>
                     <span><strong>Food database:</strong> Pick from common foods with pre-filled protein, carbs, fiber, and calories. Adjust servings as needed.</span>
                   </li>
                   <li className="info-item">
@@ -1017,11 +1559,7 @@ export default function App() {
                   </li>
                   <li className="info-item">
                     <span className="info-bullet" aria-hidden="true"></span>
-                    <span><strong>Goals:</strong> Set your macro and weight targets. Progress rings and bars update in real time.</span>
-                  </li>
-                  <li className="info-item">
-                    <span className="info-bullet" aria-hidden="true"></span>
-                    <span><strong>Private:</strong> Your data is stored locally in this browser (no account, no server).</span>
+                    <span><strong>Auto-saved:</strong> Your profile, logs, custom foods, and goals are saved automatically in this browser on this device (no account, no server).</span>
                   </li>
                 </ul>
               </div>
@@ -1033,7 +1571,7 @@ export default function App() {
       <footer className="footer">
         <span>NutriTrack</span>
         <span className="footer-sep" aria-hidden="true">·</span>
-        <span className="footer-muted">Your data stays in this browser</span>
+        <span className="footer-muted">Auto-saved in this browser on this device</span>
       </footer>
     </div>
   );

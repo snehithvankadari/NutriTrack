@@ -30,6 +30,12 @@ export function uid() {
 }
 
 const DEFAULT_STATE = {
+  profile: {
+    name: "",
+    age: 0,
+    heightCm: 0,
+    setupComplete: false,
+  },
   goals: {
     calories: 2000,
     protein: 140,
@@ -63,6 +69,18 @@ function sanitizeNumber(value, fallback, min = 0, max = Infinity) {
 export function sanitizeState(raw) {
   if (!isObject(raw)) return structuredClone(DEFAULT_STATE);
   const base = structuredClone(DEFAULT_STATE);
+
+  const p = isObject(raw.profile) ? raw.profile : {};
+  const profileName = typeof p.name === "string" ? p.name.trim().slice(0, 50) : "";
+  const profileAge = sanitizeNumber(p.age, 0, 0, 120);
+  const profileHeight = sanitizeNumber(p.heightCm, 0, 0, 250);
+  base.profile = {
+    name: profileName,
+    age: profileAge,
+    heightCm: profileHeight,
+    setupComplete:
+      Boolean(p.setupComplete) && profileName !== "" && profileAge > 0 && profileHeight > 0,
+  };
 
   const g = isObject(raw.goals) ? raw.goals : {};
   base.goals.calories = sanitizeNumber(g.calories, base.goals.calories, 0, 20000);
@@ -153,7 +171,13 @@ export function loadState() {
 }
 
 export function saveState(state) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    return true;
+  } catch {
+    // Private mode / full storage should not crash the app.
+    return false;
+  }
 }
 
 export function getDefaultState() {
