@@ -1,5 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { sanitizeState, todayKey, formatDisplayDate } from './storage.js';
+import {
+  sanitizeState,
+  sanitizeAppState,
+  createProfileState,
+  getDefaultAppState,
+  todayKey,
+  formatDisplayDate,
+} from './storage.js';
 
 describe('todayKey', () => {
   it('formats a date as YYYY-MM-DD', () => {
@@ -124,5 +131,132 @@ describe('sanitizeState', () => {
     expect(s.customFoods).toHaveLength(2);
     expect(s.customFoods[0].id).toBe('dup');
     expect(s.customFoods[1].id).not.toBe('dup');
+  });
+
+  it('falls back to defaults for null or blank values instead of turning them into zero', () => {
+    const s = sanitizeState({
+      goals: { calories: null, protein: '', carbs: undefined, fiber: null },
+      profile: { name: null, age: null, heightCm: '' },
+    });
+    expect(s.goals.calories).toBe(2000);
+    expect(s.goals.protein).toBe(140);
+    expect(s.goals.carbs).toBe(220);
+    expect(s.goals.fiber).toBe(30);
+    expect(s.profile).toEqual({ name: '', age: 0, heightCm: 0, setupComplete: false });
+  });
+
+  it('drops impossible calendar dates and deduplicates weight entries by date', () => {
+    const s = sanitizeState({
+      goals: { calories: 1800 },
+      logsByDate: {
+        '2026-02-31': [{ name: 'Ghost meal' }],
+        '2026-05-09': [{ name: 'Egg' }],
+      },
+      weightHistory: [
+        { date: '2026-05-09', weight: 80 },
+        { date: '2026-05-09', weight: 78.5 },
+        { date: '2026-13-01', weight: 70 },
+        { date: '2026-05-08', weight: 81 },
+        { date: '2026-05-07', weight: 0 },
+      ],
+      workoutLog: { '2026-02-30': { done: true, note: 'Oops' }, '2026-05-09': { done: true } },
+    });
+    expect(s.logsByDate['2026-02-31']).toBeUndefined();
+    expect(s.logsByDate['2026-05-09']).toHaveLength(1);
+    expect(s.weightHistory).toEqual([
+      { date: '2026-05-08', weight: 81 },
+      { date: '2026-05-09', weight: 78.5 },
+    ]);
+    expect(s.workoutLog['2026-02-30']).toBeUndefined();
+    expect(s.workoutLog['2026-05-09'].done).toBe(true);
+  });
+
+  it('keeps serving grams for custom foods and gram-based log entries', () => {
+    const s = sanitizeState({
+      customFoods: [
+        { id: 'custom-1', name: 'Granola', serving: '1 cup', calories: 200, protein: 8, carbs: 25, fiber: 2, grams: 50 },
+        { id: 'custom-2', name: 'Mystery', calories: 100, grams: -10 },
+        { id: 'custom-3', name: 'Huge', calories: 100, grams: 99999 },
+      ],
+      logsByDate: {
+        '2026-05-09': [
+          { name: 'Granola', calories: 200, protein: 8, carbs: 25, fiber: 2, servings: 0.5, grams: 25 },
+          { name: 'Tiny', calories: 10, servings: 0.02 },
+        ],
+      },
+    });
+    expect(s.customFoods[0].grams).toBe(50);
+    expect(s.customFoods[1].grams).toBe(0);
+    expect(s.customFoods[2].grams).toBe(5000);
+    expect(s.logsByDate['2026-05-09'][0]).toMatchObject({ servings: 0.5, grams: 25 });
+    expect(s.logsByDate['2026-05-09'][1].servings).toBe(0.02);
+    expect(s.logsByDate['2026-05-09'][1].grams).toBe(0);
+  });
+});
+
+describe('multi-profile app state', () => {
+  it('wraps legacy single-profile data into the first active profile', () => {
+    const app = sanitizeAppState({
+      profile: { name: 'Asha', age: 27, heightCm: 165, setupComplete: true },
+      goals: { calories: 1800, currentWeight: 62.5 },
+      logsByDate: { '2026-05-09': [{ id: 'e1', name: 'Egg', calories: 72, servings: 1 }] },
+      customFoods: [{ id: 'c1', name: 'Smoothie', calories: 150, grams: 250 }],
+      weightHistory: [{ date: '2026-05-09', weight: 62.5 }],
+      workoutLog: { '2026-05-09': { done: true, note: 'Walk' } },
+    });
+    expect(app.profiles).toHaveLength(1);
+    expect(app.activeProfileId).toBe(app.profiles[0].id);
+    expect(app.profiles[0].profile.name).toBe('Asha');
+    expect(app.profiles[0].goals.calories).toBe(1800);
+    expect(app.profiles[0].logsByDate['2026-05-09']).toHaveLength(1);
+    expect(app.profiles[0].customFoods[0].grams).toBe(250);
+    expect(app.profiles[0].weightHistory).toEqual([{ date: '2026-05-09', weight: 62.5 }]);
+    expect(app.profiles[0].workoutLog['2026-05-09'].done).toBe(true);
+  });
+
+  it('sanitizes multiple profiles, gives duplicate ids fresh ones, and repairs the active id', () => {
+    const app = sanitizeAppState({
+      activeProfileId: 'missing',
+      profiles: [
+        { id: 'same', profile: { name: 'Asha', age: 27, heightCm: 165, setupComplete: true } },
+        { id: 'same', profile: { name: 'Kabir', age: 30, heightCm: 178, setupComplete: true } },
+        { id: '', profile: { name: 'No id' } },
+        'bad',
+      ],
+    });
+    expect(app.profiles).toHaveLength(3);
+    expect(app.profiles[0].id).toBe('same');
+    expect(app.profiles[1].id).not.toBe('same');
+    expect(app.profiles.every((p) => typeof p.id === 'string' && p.id.length > 0)).toBe(true);
+    expect(app.activeProfileId).toBe('same');
+    expect(app.profiles[1].profile.name).toBe('Kabir');
+  });
+
+  it('returns a default active profile for invalid or empty data', () => {
+    const fallback = sanitizeAppState(null);
+    expect(fallback.profiles).toHaveLength(1);
+    expect(fallback.activeProfileId).toBe(fallback.profiles[0].id);
+    expect(fallback.profiles[0].profile.setupComplete).toBe(false);
+
+    const empty = sanitizeAppState({ profiles: [], activeProfileId: 'x' });
+    expect(empty.profiles).toHaveLength(1);
+    expect(empty.profiles[0].profile.setupComplete).toBe(false);
+
+    expect(getDefaultAppState().profiles).toHaveLength(1);
+    const fresh = createProfileState();
+    expect(fresh.id).toMatch(/^profile-/);
+    expect(fresh.profile.setupComplete).toBe(false);
+    expect(fresh.logsByDate).toEqual({});
+  });
+
+  it('keeps the requested active profile when it exists', () => {
+    const app = sanitizeAppState({
+      activeProfileId: 'b',
+      profiles: [
+        { id: 'a', profile: { name: 'Asha', age: 27, heightCm: 165, setupComplete: true } },
+        { id: 'b', profile: { name: 'Kabir', age: 30, heightCm: 178, setupComplete: true } },
+      ],
+    });
+    expect(app.activeProfileId).toBe('b');
   });
 });

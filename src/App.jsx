@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import "./App.css";
 import { FOOD_DB } from "./data/foods.js";
 import {
@@ -8,6 +8,7 @@ import {
   formatDisplayDate,
   shortDate,
   uid,
+  createProfileState,
 } from "./lib/storage.js";
 import {
   calcTotals,
@@ -130,7 +131,26 @@ function NumberField({ label, value, onChange, ...inputProps }) {
           onChange(raw === "" ? "" : Number(raw));
         }}
         onBlur={(e) => {
-          if (e.target.value === "") onChange(0);
+          const raw = e.target.value;
+          if (raw === "") {
+            onChange(0);
+            return;
+          }
+          const parsed = Number(raw);
+          if (!Number.isFinite(parsed)) {
+            onChange(0);
+            return;
+          }
+          let next = parsed;
+          if (inputProps.min !== undefined) {
+            const min = Number(inputProps.min);
+            if (Number.isFinite(min) && next < min) next = min;
+          }
+          if (inputProps.max !== undefined) {
+            const max = Number(inputProps.max);
+            if (Number.isFinite(max) && next > max) next = max;
+          }
+          if (next !== parsed) onChange(next);
         }}
       />
     </label>
@@ -207,9 +227,11 @@ function MealRow({ entry, onDelete }) {
       <div className="meal-main">
         <div className="meal-name-line">
           <span className="meal-name">{entry.name}</span>
-          {entry.servings !== 1 && (
+          {entry.grams > 0 ? (
+            <span className="meal-servings">{formatNum(entry.grams)} g</span>
+          ) : entry.servings !== 1 ? (
             <span className="meal-servings">× {formatNum(entry.servings)}</span>
-          )}
+          ) : null}
         </div>
         <p className="meal-meta">
           {entry.serving}
@@ -247,17 +269,21 @@ const BrandMark = () => (
   </div>
 );
 
-function OnboardingScreen({ onComplete }) {
+function OnboardingScreen({ onComplete, onCancel, cancelName }) {
   const [fields, setFields] = useState({ name: "", age: "", heightCm: "" });
   const [weight, setWeight] = useState("");
   const [error, setError] = useState("");
 
-  const bmi = calcBmi(weight, fields.heightCm);
-  const category = bmiCategory(bmi);
-  const range = healthyWeightRange(fields.heightCm);
-  const hasPreview = bmi !== null && range !== null;
   const ageNum = Number(fields.age);
-  const isMinor = Number.isFinite(ageNum) && ageNum > 0 && ageNum < 18;
+  const heightNum = Number(fields.heightCm);
+  const weightNum = Number(weight);
+  const validHeight = Number.isFinite(heightNum) && heightNum >= 50 && heightNum <= 250;
+  const validWeight = Number.isFinite(weightNum) && weightNum > 0 && weightNum <= 500;
+  const bmi = validHeight && validWeight ? calcBmi(weightNum, heightNum) : null;
+  const category = bmiCategory(bmi);
+  const range = validHeight ? healthyWeightRange(heightNum) : null;
+  const hasPreview = bmi !== null && range !== null;
+  const isMinor = Number.isFinite(ageNum) && ageNum >= 2 && ageNum < 18;
 
   function handleFieldsChange(next) {
     setFields(next);
@@ -294,7 +320,7 @@ function OnboardingScreen({ onComplete }) {
             <span className="brand-tag">daily nutrition</span>
           </div>
         </div>
-        <span className="onboarding-step">First-time setup</span>
+        <span className="onboarding-step">{onCancel ? "New profile" : "First-time setup"}</span>
       </header>
 
       <main className="onboarding-main">
@@ -342,7 +368,7 @@ function OnboardingScreen({ onComplete }) {
           </ul>
         </section>
 
-        <form className="onboarding-card" onSubmit={handleSubmit} aria-label="Set up your profile">
+        <form className="onboarding-card" onSubmit={handleSubmit} noValidate aria-label="Set up your profile">
           <div className="onboarding-card-head">
             <p className="panel-kicker">Your profile</p>
             <h2 className="onboarding-card-title">Tell us about you</h2>
@@ -399,6 +425,11 @@ function OnboardingScreen({ onComplete }) {
           <button type="submit" className="btn-primary onboarding-submit">
             Start tracking
           </button>
+          {onCancel && (
+            <button type="button" className="btn-secondary onboarding-cancel" onClick={onCancel}>
+              Back to {cancelName}
+            </button>
+          )}
           <p className="onboarding-privacy">
             Your profile and logs are saved automatically in this browser on this device.
           </p>
@@ -463,7 +494,7 @@ function HealthSnapshot({ profile, goals, onSaveProfile }) {
       </div>
 
       {editing ? (
-        <form className="profile-edit-form" onSubmit={handleSubmit} aria-label="Edit profile">
+        <form className="profile-edit-form" onSubmit={handleSubmit} noValidate aria-label="Edit profile">
           <ProfileFields values={draft} onChange={handleDraftChange} idPrefix="edit-profile" autoFocusName />
           <p className="profile-edit-note">
             To change your current weight, save a new entry in Weight progress.
@@ -532,6 +563,7 @@ function CustomFoodForm({ onSave, onCancel }) {
   const [protein, setProtein] = useState("");
   const [carbs, setCarbs] = useState("");
   const [fiber, setFiber] = useState("");
+  const [servingGrams, setServingGrams] = useState("");
   const [error, setError] = useState("");
 
   function clearError() {
@@ -559,15 +591,25 @@ function CustomFoodForm({ onSave, onCancel }) {
       setError("Enter at least one calorie or macro value.");
       return;
     }
+    let grams = 0;
+    if (servingGrams.trim() !== "") {
+      const g = Number(servingGrams);
+      if (!Number.isFinite(g) || g < 0.1 || g > 5000) {
+        setError("Enter a serving weight between 0.1 and 5000 g, or leave it blank.");
+        return;
+      }
+      grams = round1(g);
+    }
     onSave({
       name: trimmed.slice(0, 80),
       serving: serving.trim().slice(0, 60) || "1 serving",
+      grams,
       ...nums,
     });
   }
 
   return (
-    <form className="custom-food-form" onSubmit={handleSubmit} aria-label="Create custom food">
+    <form className="custom-food-form" onSubmit={handleSubmit} noValidate aria-label="Create custom food">
       <div className="custom-food-head">
         <p className="panel-kicker">Your own food</p>
         <h3 className="custom-food-title">Create a custom food</h3>
@@ -597,6 +639,24 @@ function CustomFoodForm({ onSave, onCancel }) {
           value={serving}
           maxLength={60}
           onChange={(e) => setServing(e.target.value)}
+          autoComplete="off"
+        />
+      </label>
+
+      <label className="field">
+        <span className="field-label">
+          Serving weight (g) <span className="field-hint">(optional — lets you log it by grams)</span>
+        </span>
+        <input
+          type="number"
+          className="input"
+          min="0.1"
+          max="5000"
+          step="1"
+          inputMode="decimal"
+          placeholder="e.g. 100"
+          value={servingGrams}
+          onChange={(e) => { setServingGrams(e.target.value); clearError(); }}
           autoComplete="off"
         />
       </label>
@@ -670,7 +730,11 @@ function FoodPicker({ onAdd, customFoods, onCreateCustomFood, onDeleteCustomFood
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("All");
   const [selectedId, setSelectedId] = useState(FOOD_DB[0].id);
+  const [logMode, setLogMode] = useState("servings");
   const [servings, setServings] = useState("1");
+  const [grams, setGrams] = useState("");
+  const [gramsTouched, setGramsTouched] = useState(false);
+  const [quantityError, setQuantityError] = useState("");
   const [showCustomForm, setShowCustomForm] = useState(false);
 
   const allFoods = useMemo(() => [...customFoods, ...FOOD_DB], [customFoods]);
@@ -695,14 +759,89 @@ function FoodPicker({ onAdd, customFoods, onCreateCustomFood, onDeleteCustomFood
   }, [filtered, selectedId]);
 
   const selectedFood = allFoods.find((f) => f.id === effectiveSelectedId) || null;
-  const servingsNum = Math.max(0.1, Math.min(100, Number(servings) || 1));
+  const servingGrams = selectedFood && Number(selectedFood.grams) > 0 ? Number(selectedFood.grams) : 0;
+  const canUseGrams = servingGrams > 0;
+  const isGrams = logMode === "grams" && canUseGrams;
+  const gramsValue = gramsTouched ? grams : canUseGrams ? formatNum(servingGrams) : "";
+
+  const rawServings = Number(servings);
+  const servingsNum =
+    String(servings).trim() === "" || !Number.isFinite(rawServings)
+      ? 1
+      : Math.min(100, Math.max(0.1, rawServings));
+  const rawGrams = Number(gramsValue);
+  const gramsNum =
+    isGrams && Number.isFinite(rawGrams) && rawGrams > 0 && rawGrams <= 5000
+      ? rawGrams
+      : 0;
+  const previewMultiplier = isGrams
+    ? servingGrams > 0 && gramsNum > 0
+      ? gramsNum / servingGrams
+      : 0
+    : servingsNum;
+  const previewAmountText = isGrams
+    ? gramsNum > 0
+      ? `for ${formatNum(gramsNum)} g`
+      : "enter grams"
+    : `for ${formatNum(servingsNum)} serving${servingsNum === 1 ? "" : "s"}`;
+
+  function clearQuantityError() {
+    if (quantityError) setQuantityError("");
+  }
+
+  function handleServingsBlur() {
+    const raw = String(servings).trim();
+    const n = Number(raw);
+    const safe = raw === "" || !Number.isFinite(n) ? 1 : Math.min(100, Math.max(0.1, n));
+    setServings(String(round1(safe)));
+  }
+
+  function handleGramsBlur() {
+    const raw = String(gramsValue).trim();
+    if (raw === "") return;
+    const n = Number(raw);
+    if (!Number.isFinite(n)) {
+      setGrams("");
+      setGramsTouched(true);
+      return;
+    }
+    const safe = Math.max(0.1, round1(n));
+    setGrams(String(safe));
+    setGramsTouched(true);
+  }
+
+  function handleModeChange(e) {
+    const next = e.target.value === "grams" && canUseGrams ? "grams" : "servings";
+    setLogMode(next);
+    setGramsTouched(false);
+    clearQuantityError();
+  }
 
   function handleAdd(e) {
     if (e && typeof e.preventDefault === "function") e.preventDefault();
     if (!selectedFood) return;
+    if (isGrams) {
+      const raw = String(gramsValue).trim();
+      const g = Number(raw);
+      if (raw === "" || !Number.isFinite(g) || g <= 0) {
+        setQuantityError("Enter grams first.");
+        return;
+      }
+      if (g > 5000) {
+        setQuantityError("Enter 5000 g or less.");
+        return;
+      }
+      const loggedGrams = round1(g);
+      const multiplier = Math.round((loggedGrams / servingGrams) * 10000) / 10000;
+      onAdd(selectedFood, multiplier, loggedGrams);
+      setGramsTouched(false);
+      setQuantityError("");
+      return;
+    }
     onAdd(selectedFood, servingsNum);
     setServings("1");
-    // Keep the search/category/food selection so repeated logging of the same food is quick.
+    clearQuantityError();
+    // Keep the search/category/food selection so repeated logging is quick.
   }
 
   function handleSaveCustomFood(draft) {
@@ -716,6 +855,9 @@ function FoodPicker({ onAdd, customFoods, onCreateCustomFood, onDeleteCustomFood
     setQuery("");
     setCategory("All");
     setSelectedId(food.id);
+    setLogMode("servings");
+    setGramsTouched(false);
+    setQuantityError("");
     setShowCustomForm(false);
   }
 
@@ -724,6 +866,9 @@ function FoodPicker({ onAdd, customFoods, onCreateCustomFood, onDeleteCustomFood
     if (category === "Custom" && customFoods.filter((f) => f.id !== selectedFood.id).length === 0) {
       setCategory("All");
     }
+    setLogMode("servings");
+    setGramsTouched(false);
+    setQuantityError("");
     onDeleteCustomFood(selectedFood.id);
   }
 
@@ -759,7 +904,7 @@ function FoodPicker({ onAdd, customFoods, onCreateCustomFood, onDeleteCustomFood
             className="input"
             placeholder="Search e.g. chicken, oats, dal..."
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => { setQuery(e.target.value); setLogMode("servings"); setGramsTouched(false); clearQuantityError(); }}
             autoComplete="off"
           />
         </label>
@@ -768,26 +913,66 @@ function FoodPicker({ onAdd, customFoods, onCreateCustomFood, onDeleteCustomFood
           <label className="field">
             <span className="field-label">Category</span>
             <div className="select-wrap">
-              <select className="input select" value={category} onChange={(e) => setCategory(e.target.value)}>
+              <select
+                className="input select"
+                value={category}
+                onChange={(e) => { setCategory(e.target.value); setLogMode("servings"); setGramsTouched(false); clearQuantityError(); }}
+              >
                 {categories.map((c) => (
                   <option key={c} value={c}>{c}</option>
                 ))}
               </select>
             </div>
           </label>
-          <label className="field field-small">
-            <span className="field-label">Servings</span>
-            <input
-              type="number"
-              className="input"
-              min="0.1"
-              max="100"
-              step="0.5"
-              value={servings}
-              onChange={(e) => setServings(e.target.value)}
-              inputMode="decimal"
-            />
-          </label>
+          <div className="field field-small quantity-field">
+            <label className="field-label" htmlFor="food-quantity">Quantity</label>
+            <div className="quantity-row">
+              {isGrams ? (
+                <input
+                  id="food-quantity"
+                  className="input"
+                  type="number"
+                  min="0.1"
+                  max="5000"
+                  step="1"
+                  inputMode="decimal"
+                  aria-label="Grams (g)"
+                  placeholder="e.g. 150"
+                  value={gramsValue}
+                  onChange={(e) => { setGrams(e.target.value); setGramsTouched(true); clearQuantityError(); }}
+                  onBlur={handleGramsBlur}
+                />
+              ) : (
+                <input
+                  id="food-quantity"
+                  className="input"
+                  type="number"
+                  min="0.1"
+                  max="100"
+                  step="0.5"
+                  inputMode="decimal"
+                  aria-label="Servings"
+                  value={servings}
+                  onChange={(e) => { setServings(e.target.value); clearQuantityError(); }}
+                  onBlur={handleServingsBlur}
+                />
+              )}
+              <div className="select-wrap unit-wrap">
+                <select
+                  className="input select unit-select"
+                  aria-label="Amount unit"
+                  value={isGrams ? "grams" : "servings"}
+                  onChange={handleModeChange}
+                >
+                  <option value="servings">servings</option>
+                  <option value="grams" disabled={!canUseGrams}>grams</option>
+                </select>
+              </div>
+            </div>
+            {canUseGrams && (
+              <span className="quantity-hint">1 serving = {formatNum(servingGrams)} g</span>
+            )}
+          </div>
         </div>
 
         <label className="field">
@@ -798,7 +983,14 @@ function FoodPicker({ onAdd, customFoods, onCreateCustomFood, onDeleteCustomFood
             <select
               className="input select"
               value={effectiveSelectedId}
-              onChange={(e) => setSelectedId(e.target.value)}
+              onChange={(e) => {
+                const nextId = e.target.value;
+                const nextFood = allFoods.find((f) => f.id === nextId);
+                setSelectedId(nextId);
+                if (!(Number(nextFood?.grams) > 0)) setLogMode("servings");
+                setGramsTouched(false);
+                clearQuantityError();
+              }}
               disabled={filtered.length === 0}
             >
               {filtered.length === 0 ? (
@@ -821,13 +1013,16 @@ function FoodPicker({ onAdd, customFoods, onCreateCustomFood, onDeleteCustomFood
                 {selectedFood.name}
                 {selectedFood.custom && <span className="custom-badge">Custom</span>}
               </span>
-              <span className="food-preview-serving">per {selectedFood.serving}</span>
+              <span className="food-preview-serving">
+                per {selectedFood.serving}
+                {selectedFood.custom && servingGrams > 0 ? ` (${formatNum(servingGrams)} g)` : ""} · {previewAmountText}
+              </span>
             </div>
             <div className="food-preview-macros">
-              <span className="preview-macro cal"><strong>{formatNum(selectedFood.calories * servingsNum)}</strong> kcal</span>
-              <span className="preview-macro protein"><strong>{formatNum(selectedFood.protein * servingsNum)}</strong> g protein</span>
-              <span className="preview-macro carbs"><strong>{formatNum(selectedFood.carbs * servingsNum)}</strong> g carbs</span>
-              <span className="preview-macro fiber"><strong>{formatNum(selectedFood.fiber * servingsNum)}</strong> g fiber</span>
+              <span className="preview-macro cal"><strong>{formatNum(selectedFood.calories * previewMultiplier)}</strong> kcal</span>
+              <span className="preview-macro protein"><strong>{formatNum(selectedFood.protein * previewMultiplier)}</strong> g protein</span>
+              <span className="preview-macro carbs"><strong>{formatNum(selectedFood.carbs * previewMultiplier)}</strong> g carbs</span>
+              <span className="preview-macro fiber"><strong>{formatNum(selectedFood.fiber * previewMultiplier)}</strong> g fiber</span>
             </div>
             {selectedFood.custom && (
               <div className="food-preview-actions">
@@ -838,6 +1033,8 @@ function FoodPicker({ onAdd, customFoods, onCreateCustomFood, onDeleteCustomFood
             )}
           </div>
         )}
+
+        {quantityError && <p className="form-error" role="alert">{quantityError}</p>}
 
         <button type="button" className="btn-primary" disabled={!selectedFood} onClick={handleAdd}>
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
@@ -866,17 +1063,17 @@ function GoalsPanel({ goals, onChange, workoutDone, onToggleWorkout, workoutNote
     <div className="panel">
       <div className="panel-header">
         <div>
-          <p className="panel-kicker">Targets</p>
-          <h2 className="panel-title">Goals</h2>
+          <p className="panel-kicker">Daily targets &amp; activity</p>
+          <h2 className="panel-title">Edit goals</h2>
         </div>
       </div>
 
       <p className="goals-section-label">Daily nutrition targets</p>
       <div className="goals-grid">
-        <NumberField label="Calories (kcal)" value={goals.calories} min="0" onChange={(v) => handleGoal("calories", v)} />
-        <NumberField label="Protein (g)" value={goals.protein} min="0" onChange={(v) => handleGoal("protein", v)} />
-        <NumberField label="Carbs (g)" value={goals.carbs} min="0" onChange={(v) => handleGoal("carbs", v)} />
-        <NumberField label="Fiber (g)" value={goals.fiber} min="0" onChange={(v) => handleGoal("fiber", v)} />
+        <NumberField label="Calories (kcal)" value={goals.calories} min="0" max="20000" onChange={(v) => handleGoal("calories", v)} />
+        <NumberField label="Protein (g)" value={goals.protein} min="0" max="1000" onChange={(v) => handleGoal("protein", v)} />
+        <NumberField label="Carbs (g)" value={goals.carbs} min="0" max="2000" onChange={(v) => handleGoal("carbs", v)} />
+        <NumberField label="Fiber (g)" value={goals.fiber} min="0" max="300" onChange={(v) => handleGoal("fiber", v)} />
       </div>
 
       <div className="divider"></div>
@@ -889,7 +1086,7 @@ function GoalsPanel({ goals, onChange, workoutDone, onToggleWorkout, workoutNote
             {goals.currentWeight > 0 ? `${formatNum(goals.currentWeight)} kg` : "Not logged"}
           </div>
         </div>
-        <NumberField label="Target weight (kg)" value={goals.targetWeight} min="0" step="0.1" onChange={(v) => handleGoal("targetWeight", v)} />
+        <NumberField label="Target weight (kg)" value={goals.targetWeight} min="0" max="500" step="0.1" onChange={(v) => handleGoal("targetWeight", v)} />
       </div>
       <div className="goal-actions">
         <span className="goal-hint">
@@ -1009,7 +1206,10 @@ function WeightCard({ selectedDate, goals, weightHistory, onSaveWeight }) {
 
   function stepWeight(delta) {
     const parsed = Number(draft);
-    const base = Number.isFinite(parsed) && parsed > 0 ? parsed : Number(goals.currentWeight) || 0;
+    const base =
+      draft.trim() !== "" && Number.isFinite(parsed) && parsed >= 0
+        ? parsed
+        : Number(goals.currentWeight) || 0;
     const next = Math.min(500, Math.max(0, round1(base + delta)));
     setDraft(next > 0 ? formatWeightInput(next) : "");
     if (error) setError("");
@@ -1143,15 +1343,128 @@ function WeightCard({ selectedDate, goals, weightHistory, onSaveWeight }) {
   );
 }
 
+function ProfileSwitcher({ profiles, activeId, onSwitch, onAdd }) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return;
+    function handlePointer(e) {
+      if (rootRef.current && !rootRef.current.contains(e.target)) setOpen(false);
+    }
+    function handleKey(e) {
+      if (e.key === "Escape") setOpen(false);
+    }
+    document.addEventListener("mousedown", handlePointer);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handlePointer);
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, [open]);
+
+  const active = profiles.find((p) => p.id === activeId) || profiles[0];
+  if (!active) return null;
+  const activeInitial = (active.profile?.name || "?").trim().charAt(0).toUpperCase() || "?";
+
+  return (
+    <div className="profile-switcher" ref={rootRef}>
+      <button
+        type="button"
+        className="profile-btn"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={`Current profile: ${active.profile?.name || "Profile"}. Switch or add profile`}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <span className="profile-avatar" aria-hidden="true">{activeInitial}</span>
+        <span className="profile-btn-name">{active.profile?.name || "Profile"}</span>
+        <svg className={`profile-chevron ${open ? "open" : ""}`} viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+          <path d="m6 9 6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+
+      {open && (
+        <div className="profile-menu" role="menu" aria-label="Profiles">
+          <p className="profile-menu-title" role="presentation">Profiles</p>
+          {profiles.map((p) => {
+            const isActive = p.id === activeId;
+            const initial = (p.profile?.name || "?").trim().charAt(0).toUpperCase() || "?";
+            return (
+              <button
+                key={p.id}
+                type="button"
+                role="menuitemradio"
+                aria-checked={isActive}
+                className={`profile-menu-item ${isActive ? "active" : ""}`}
+                onClick={() => {
+                  setOpen(false);
+                  if (!isActive) onSwitch(p.id);
+                }}
+              >
+                <span className="profile-avatar small" aria-hidden="true">{initial}</span>
+                <span className="profile-menu-info">
+                  <span className="profile-menu-name">{p.profile?.name || "Unfinished profile"}</span>
+                  <span className="profile-menu-meta">
+                    {p.profile?.setupComplete
+                      ? `${formatNum(p.profile.age)} yrs · ${formatNum(p.profile.heightCm)} cm`
+                      : "Setup incomplete"}
+                  </span>
+                </span>
+                {isActive && (
+                  <svg className="profile-check" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+                    <path d="M5 12.5l4.2 4.2L19 7" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                )}
+              </button>
+            );
+          })}
+          <div className="profile-menu-divider" role="presentation" />
+          <button
+            type="button"
+            role="menuitem"
+            className="profile-menu-add"
+            onClick={() => {
+              setOpen(false);
+              onAdd();
+            }}
+          >
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <path d="M12 5v14M5 12h14" strokeLinecap="round" />
+            </svg>
+            Add profile
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function App() {
-  const [state, setState] = useState(() => loadState());
+  const [appState, setAppState] = useState(() => loadState());
   const [selectedDate, setSelectedDate] = useState(() => todayKey());
   const [activeTab, setActiveTab] = useState("dashboard"); // dashboard | goals
   const [notice, setNotice] = useState(null);
 
+  const activeProfile = appState.profiles.find((p) => p.id === appState.activeProfileId) || appState.profiles[0];
+  const state = activeProfile;
+
+  function setState(updater) {
+    setAppState((prev) => {
+      const idx = prev.profiles.findIndex((p) => p.id === prev.activeProfileId);
+      if (idx < 0) return prev;
+      const current = prev.profiles[idx];
+      const next = typeof updater === "function" ? updater(current) : updater;
+      if (!next || next === current) return prev;
+      const profiles = prev.profiles.slice();
+      profiles[idx] = { ...next, id: current.id };
+      return { ...prev, profiles };
+    });
+  }
+
   useEffect(() => {
-    saveState(state);
-  }, [state]);
+    saveState(appState);
+  }, [appState]);
 
   useEffect(() => {
     if (!notice) return;
@@ -1181,7 +1494,13 @@ export default function App() {
     setNotice({ msg, tone, id: Date.now() });
   }
 
-  function handleAddFood(food, servings) {
+  function openGoalsEditor() {
+    // Goals & body is an editing view for today's plan, not a historical log view.
+    setSelectedDate(todayKey());
+    setActiveTab("goals");
+  }
+
+  function handleAddFood(food, servings, grams = 0) {
     const entry = {
       id: uid(),
       foodId: food.id,
@@ -1192,6 +1511,7 @@ export default function App() {
       carbs: food.carbs,
       fiber: food.fiber,
       servings,
+      grams: grams > 0 ? grams : 0,
       time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
     };
     setState((prev) => {
@@ -1307,15 +1627,66 @@ export default function App() {
     });
   }
 
+  function handleSwitchProfile(id) {
+    setAppState((prev) =>
+      prev.profiles.some((p) => p.id === id) ? { ...prev, activeProfileId: id } : prev
+    );
+    setSelectedDate(todayKey());
+    setActiveTab("dashboard");
+    setNotice(null);
+  }
+
+  function handleAddProfile() {
+    if (appState.profiles.length >= 20) {
+      showNotice("You can keep up to 20 profiles on this device.", "error");
+      return;
+    }
+    const fresh = createProfileState();
+    setAppState((prev) => {
+      if (prev.profiles.length >= 20) return prev;
+      return { ...prev, profiles: [...prev.profiles, fresh], activeProfileId: fresh.id };
+    });
+    setSelectedDate(todayKey());
+    setActiveTab("dashboard");
+    setNotice(null);
+  }
+
+  function handleCancelOnboarding(fallbackId) {
+    setAppState((prev) => {
+      const fallback = prev.profiles.find((p) => p.id === fallbackId && p.profile?.setupComplete);
+      if (!fallback) return prev;
+      return {
+        ...prev,
+        activeProfileId: fallback.id,
+        profiles: prev.profiles.filter(
+          (p) => p.id !== prev.activeProfileId || p.profile?.setupComplete
+        ),
+      };
+    });
+    setSelectedDate(todayKey());
+    setActiveTab("dashboard");
+    setNotice(null);
+  }
+
   if (!profileComplete) {
-    return <OnboardingScreen onComplete={handleCompleteOnboarding} />;
+    const fallback = appState.profiles.find(
+      (p) => p.id !== state.id && p.profile?.setupComplete
+    );
+    return (
+      <OnboardingScreen
+        key={state.id}
+        onComplete={handleCompleteOnboarding}
+        onCancel={fallback ? () => handleCancelOnboarding(fallback.id) : undefined}
+        cancelName={fallback?.profile?.name}
+      />
+    );
   }
 
   const isToday = selectedDate === todayKey();
   const calorieBalance = goals.calories - totals.calories;
 
   return (
-    <div className="app">
+    <div className="app" key={state.id}>
       <header className="topbar">
         <div className="brand">
           <BrandMark />
@@ -1336,13 +1707,19 @@ export default function App() {
           <button
             type="button"
             className={`nav-tab ${activeTab === "goals" ? "active" : ""}`}
-            onClick={() => setActiveTab("goals")}
+            onClick={openGoalsEditor}
           >
-            Goals &amp; body
+            Edit goals
           </button>
         </nav>
 
         <div className="topbar-right">
+          <ProfileSwitcher
+            profiles={appState.profiles}
+            activeId={state.id}
+            onSwitch={handleSwitchProfile}
+            onAdd={handleAddProfile}
+          />
           <div className="streak-pill" title="Workouts in the last 7 days">
             <span className="streak-dot" aria-hidden="true"></span>
             <span className="streak-text">{weeklyWorkoutCount}/{goals.weeklyWorkouts || 0} workouts</span>
@@ -1353,21 +1730,35 @@ export default function App() {
       <main className="main">
         <div className="page-head">
           <div>
-            <p className="page-kicker">{isToday ? "Today" : "Viewing"}</p>
-            <h1 className="page-title">{isToday ? "Your daily dashboard" : "Daily log"}</h1>
-            <p className="page-date">{formatDisplayDate(selectedDate)}</p>
+            {activeTab === "goals" ? (
+              <>
+                <p className="page-kicker">Goals &amp; body</p>
+                <h1 className="page-title">Goals &amp; body editor</h1>
+                <p className="page-date">
+                  Update your daily nutrition targets, workout plan, weight, and health profile.
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="page-kicker">{isToday ? "Today" : "Viewing"}</p>
+                <h1 className="page-title">{isToday ? "Your daily dashboard" : "Daily log"}</h1>
+                <p className="page-date">{formatDisplayDate(selectedDate)}</p>
+              </>
+            )}
           </div>
-          <div className="date-nav">
-            <button type="button" className="icon-btn" aria-label="Previous day" onClick={() => setSelectedDate((d) => addDays(d, -1))}>
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M15 6l-6 6 6 6" strokeLinecap="round" strokeLinejoin="round"/></svg>
-            </button>
-            <button type="button" className="date-today-btn" onClick={() => setSelectedDate(todayKey())} disabled={isToday}>
-              Today
-            </button>
-            <button type="button" className="icon-btn" aria-label="Next day" onClick={() => setSelectedDate((d) => addDays(d, 1))}>
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m9 6 6 6-6 6" strokeLinecap="round" strokeLinejoin="round"/></svg>
-            </button>
-          </div>
+          {activeTab === "dashboard" && (
+            <div className="date-nav">
+              <button type="button" className="icon-btn" aria-label="Previous day" onClick={() => setSelectedDate((d) => addDays(d, -1))}>
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M15 6l-6 6 6 6" strokeLinecap="round" strokeLinejoin="round"/></svg>
+              </button>
+              <button type="button" className="date-today-btn" onClick={() => setSelectedDate(todayKey())} disabled={isToday}>
+                Today
+              </button>
+              <button type="button" className="icon-btn" aria-label="Next day" onClick={() => setSelectedDate((d) => addDays(d, 1))}>
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m9 6 6 6-6 6" strokeLinecap="round" strokeLinejoin="round"/></svg>
+              </button>
+            </div>
+          )}
         </div>
 
         {notice && (
@@ -1376,6 +1767,8 @@ export default function App() {
           </div>
         )}
 
+        {activeTab === "dashboard" && (
+          <>
         <section className="stats-grid" aria-label="Daily macro summary">
           <StatCard title="Calories" value={totals.calories} goal={goals.calories} unit="kcal" colorClass="cal" icon={
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M12 4c-2 2-5 5.5-5 9a5 5 0 0 0 10 0c0-3.5-3-7-5-9Z"/><path d="M12 18a2 2 0 0 0 2-2c0-1.5-1.2-3-2-4-.8 1-2 2.5-2 4a2 2 0 0 0 2 2Z"/></svg>
@@ -1413,6 +1806,8 @@ export default function App() {
             <span className="balance-goal">/ {formatNum(goals.calories)} kcal</span>
           </div>
         </div>
+          </>
+        )}
 
         {activeTab === "dashboard" ? (
           <div className="content-grid">
@@ -1477,7 +1872,7 @@ export default function App() {
                   <ProgressBar label="Fiber" value={totals.fiber} goal={goals.fiber} colorClass="fiber" />
                   <ProgressBar label="Calories" value={totals.calories} goal={goals.calories} colorClass="cal" />
                 </div>
-                <p className="macro-note">Targets are based on your goals. Adjust them in the <button type="button" className="inline-link" onClick={() => setActiveTab("goals")}>Goals &amp; body</button> tab.</p>
+                <p className="macro-note">Targets are based on your goals. Adjust them in the <button type="button" className="inline-link" onClick={openGoalsEditor}>Goals &amp; body</button> tab.</p>
               </div>
 
               <WeeklyChart logsByDate={state.logsByDate} selectedDate={selectedDate} goals={goals} />
@@ -1537,32 +1932,6 @@ export default function App() {
             </div>
             <div className="content-side">
               <HealthSnapshot profile={state.profile} goals={goals} onSaveProfile={handleUpdateProfile} />
-              <div className="panel">
-                <div className="panel-header">
-                  <div>
-                    <p className="panel-kicker">About this tracker</p>
-                    <h2 className="panel-title">How it works</h2>
-                  </div>
-                </div>
-                <ul className="info-list">
-                  <li className="info-item">
-                    <span className="info-bullet" aria-hidden="true"></span>
-                    <span><strong>Health profile:</strong> Your name, age, height, and weight power BMI and healthy weight range tracking. Use <em>Edit profile</em> to update them.</span>
-                  </li>
-                  <li className="info-item">
-                    <span className="info-bullet" aria-hidden="true"></span>
-                    <span><strong>Food database:</strong> Pick from common foods with pre-filled protein, carbs, fiber, and calories. Adjust servings as needed.</span>
-                  </li>
-                  <li className="info-item">
-                    <span className="info-bullet" aria-hidden="true"></span>
-                    <span><strong>Daily log:</strong> Entries are saved per day. Use the date arrows to review or edit past days.</span>
-                  </li>
-                  <li className="info-item">
-                    <span className="info-bullet" aria-hidden="true"></span>
-                    <span><strong>Auto-saved:</strong> Your profile, logs, custom foods, and goals are saved automatically in this browser on this device (no account, no server).</span>
-                  </li>
-                </ul>
-              </div>
             </div>
           </div>
         )}

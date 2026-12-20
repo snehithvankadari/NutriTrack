@@ -61,9 +61,17 @@ function isObject(v) {
 }
 
 function sanitizeNumber(value, fallback, min = 0, max = Infinity) {
+  if (value === null || value === undefined || value === "") return fallback;
   const n = Number(value);
   if (!Number.isFinite(n)) return fallback;
   return Math.min(max, Math.max(min, n));
+}
+
+function isValidDateKey(key) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) return false;
+  const [y, m, d] = key.split("-").map(Number);
+  const dt = new Date(y, m - 1, d);
+  return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
 }
 
 export function sanitizeState(raw) {
@@ -109,6 +117,7 @@ export function sanitizeState(raw) {
           protein: sanitizeNumber(f.protein, 0, 0, 1000),
           carbs: sanitizeNumber(f.carbs, 0, 0, 2000),
           fiber: sanitizeNumber(f.fiber, 0, 0, 500),
+          grams: sanitizeNumber(f.grams, 0, 0, 5000),
           category: "Custom",
           custom: true,
         };
@@ -117,7 +126,7 @@ export function sanitizeState(raw) {
 
   if (isObject(raw.logsByDate)) {
     for (const [date, entries] of Object.entries(raw.logsByDate)) {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Array.isArray(entries)) continue;
+      if (!isValidDateKey(date) || !Array.isArray(entries)) continue;
       base.logsByDate[date] = entries
         .filter((e) => isObject(e) && typeof e.name === "string")
         .map((e) => ({
@@ -129,27 +138,30 @@ export function sanitizeState(raw) {
           protein: sanitizeNumber(e.protein, 0, 0, 1000),
           carbs: sanitizeNumber(e.carbs, 0, 0, 2000),
           fiber: sanitizeNumber(e.fiber, 0, 0, 500),
-          servings: sanitizeNumber(e.servings, 1, 0.1, 100),
+          servings: sanitizeNumber(e.servings, 1, 0.01, 5000),
+          grams: sanitizeNumber(e.grams, 0, 0, 5000),
           time: typeof e.time === "string" ? e.time : "",
         }));
     }
   }
 
   if (Array.isArray(raw.weightHistory)) {
-    base.weightHistory = raw.weightHistory
-      .filter((w) => isObject(w) && /^\d{4}-\d{2}-\d{2}$/.test(w.date))
-      .map((w) => ({
-        date: w.date,
-        weight: sanitizeNumber(w.weight, 0, 0, 500),
-      }))
-      .filter((w) => w.weight > 0)
+    const byDate = new Map();
+    for (const w of raw.weightHistory) {
+      if (!isObject(w) || !isValidDateKey(w.date)) continue;
+      const weight = sanitizeNumber(w.weight, 0, 0, 500);
+      if (weight <= 0) continue;
+      // One entry per day: a later duplicate replaces the earlier one.
+      byDate.set(w.date, { date: w.date, weight });
+    }
+    base.weightHistory = [...byDate.values()]
       .sort((a, b) => a.date.localeCompare(b.date))
       .slice(-365);
   }
 
   if (isObject(raw.workoutLog)) {
     for (const [date, v] of Object.entries(raw.workoutLog)) {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !isObject(v)) continue;
+      if (!isValidDateKey(date) || !isObject(v)) continue;
       base.workoutLog[date] = {
         done: Boolean(v.done),
         note: typeof v.note === "string" ? v.note.slice(0, 200) : "",
@@ -160,13 +172,52 @@ export function sanitizeState(raw) {
   return base;
 }
 
+const MAX_PROFILES = 20;
+
+export function createProfileState(id = `profile-${uid()}`) {
+  return { id, ...structuredClone(DEFAULT_STATE) };
+}
+
+export function getDefaultAppState() {
+  const profile = createProfileState("profile-default");
+  return { activeProfileId: profile.id, profiles: [profile] };
+}
+
+export function sanitizeAppState(raw) {
+  if (!isObject(raw)) return getDefaultAppState();
+
+  // Legacy single-profile data: wrap it as the first profile so old logs,
+  // goals, and custom foods are kept after upgrading.
+  if (!Array.isArray(raw.profiles)) {
+    const profile = { id: "profile-default", ...sanitizeState(raw) };
+    return { activeProfileId: profile.id, profiles: [profile] };
+  }
+
+  const seen = new Set();
+  const profiles = raw.profiles
+    .filter((p) => isObject(p))
+    .slice(0, MAX_PROFILES)
+    .map((p) => {
+      let id = typeof p.id === "string" && p.id.trim() !== "" ? p.id.trim().slice(0, 64) : `profile-${uid()}`;
+      if (seen.has(id)) id = `profile-${uid()}`;
+      seen.add(id);
+      return { id, ...sanitizeState(p) };
+    });
+
+  if (profiles.length === 0) return getDefaultAppState();
+  const activeProfileId = profiles.some((p) => p.id === raw.activeProfileId)
+    ? raw.activeProfileId
+    : profiles[0].id;
+  return { activeProfileId, profiles };
+}
+
 export function loadState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return structuredClone(DEFAULT_STATE);
-    return sanitizeState(JSON.parse(raw));
+    if (!raw) return getDefaultAppState();
+    return sanitizeAppState(JSON.parse(raw));
   } catch {
-    return structuredClone(DEFAULT_STATE);
+    return getDefaultAppState();
   }
 }
 
